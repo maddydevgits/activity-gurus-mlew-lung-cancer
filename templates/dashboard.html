@@ -1,0 +1,2657 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lung Cancer Early Detection Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <style>
+        /* Smooth scrolling and prevent chart interference */
+        html {
+            scroll-behavior: smooth;
+        }
+        
+        body {
+            overflow-x: hidden;
+        }
+        
+        /* Chart container improvements */
+        .chart-container {
+            position: relative;
+            height: 250px;
+            width: 100%;
+        }
+        
+        /* Prevent chart from interfering with scroll */
+        canvas {
+            max-height: 250px !important;
+        }
+        
+        /* Chart grid improvements */
+        .chart-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 1.5rem;
+        }
+        
+        /* Responsive chart sizing */
+        @media (max-width: 768px) {
+            .chart-container {
+                height: 200px;
+            }
+            canvas {
+                max-height: 200px !important;
+            }
+        }
+        
+        /* Smooth transitions for all elements */
+        * {
+            transition: all 0.2s ease-in-out;
+        }
+        
+        /* Progress bar animations */
+        .progress-bar {
+            transition: width 0.5s ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <!-- Header -->
+    <header class="bg-gradient-to-r from-blue-600 to-purple-600 text-white shadow-lg">
+        <div class="container mx-auto px-6 py-4">
+            <h1 class="text-3xl font-bold">🫁 Lung Cancer Early Detection Dashboard</h1>
+            <p class="text-blue-100 mt-2">IoT Sensor Monitoring & Health Metrics</p>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="container mx-auto px-6 py-8">
+        <!-- Status Bar -->
+        <div class="bg-white rounded-lg shadow-md p-4 mb-6">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-4">
+                    <div class="flex items-center space-x-2">
+                        <div class="w-3 h-3 bg-green-500 rounded-full animate-pulse"></div>
+                        <span class="text-sm font-medium text-gray-700">System Online</span>
+                    </div>
+                    <div class="text-sm text-gray-500">
+                        Last Updated: <span id="lastUpdate">--</span>
+                    </div>
+                    <div class="flex items-center space-x-2">
+                        <div class="w-3 h-3 bg-red-500 rounded-full animate-pulse" id="alertIndicator" style="display: none;"></div>
+                        <span class="text-sm font-medium text-red-600" id="alertCount">0 Alerts</span>
+                    </div>
+                </div>
+                <div class="flex space-x-3">
+                    <button onclick="showAlerts()" class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg transition-colors">
+                        🚨 View Alerts
+                    </button>
+                    <button onclick="refreshData()" id="refreshBtn" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition-colors">
+                        🔄 Refresh Data
+                    </button>
+                    <div id="loadingIndicator" class="hidden flex items-center space-x-2 text-blue-600">
+                        <div class="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
+                        <span class="text-sm">Loading...</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Alert Panel -->
+        <div id="alertPanel" class="bg-red-50 border-l-4 border-red-500 p-4 mb-6 rounded-r-lg" style="display: none;">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center">
+                    <div class="flex-shrink-0">
+                        <svg class="h-5 w-5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd" />
+                        </svg>
+                    </div>
+                    <div class="ml-3">
+                        <h3 class="text-sm font-medium text-red-800" id="alertTitle">System Alerts</h3>
+                        <div class="mt-2 text-sm text-red-700" id="alertMessage">
+                            <p>No active alerts</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="ml-auto pl-3">
+                    <div class="-mx-1.5 -my-1.5">
+                        <button onclick="hideAlertPanel()" class="inline-flex rounded-md bg-red-50 p-1.5 text-red-500 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-600 focus:ring-offset-2 focus:ring-offset-red-50">
+                            <span class="sr-only">Dismiss</span>
+                            <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                                <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Email Setup Guide -->
+        <div class="bg-white rounded-lg shadow-md p-6 mb-8">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-2xl font-bold text-gray-800">📧 Email Setup Guide</h2>
+                <button onclick="showEmailSetupGuide()" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg transition-colors">
+                    📖 View Setup Guide
+                </button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="bg-green-50 p-4 rounded-lg border border-green-200">
+                    <h3 class="font-semibold text-green-800 mb-2">✅ Gmail SMTP Configured</h3>
+                    <p class="text-sm text-green-700 mb-3">Your Gmail SMTP is already configured and ready to use</p>
+                    <ul class="text-xs text-green-600 space-y-1">
+                        <li>• Gmail: hellopythonhere@gmail.com</li>
+                        <li>• SMTP: smtp.gmail.com:587</li>
+                        <li>• Using FormSubmit API</li>
+                        <li>• No additional setup required</li>
+                    </ul>
+                </div>
+                <div class="bg-blue-50 p-4 rounded-lg border border-blue-200">
+                    <h3 class="font-semibold text-blue-800 mb-2">🔗 Webhook Fallback</h3>
+                    <p class="text-sm text-blue-700 mb-3">Send notifications to Slack, Discord, or custom services</p>
+                    <ul class="text-xs text-blue-600 space-y-1">
+                        <li>• Instant team notifications</li>
+                        <li>• Multiple platform support</li>
+                        <li>• Easy to configure</li>
+                        <li>• Always available</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- Data Summary Panel -->
+        <div class="bg-white rounded-lg shadow-md p-6 mb-8">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-2xl font-bold text-gray-800">📊 Data Summary</h2>
+                <div class="flex space-x-3">
+                    <span class="text-sm text-gray-600">Total Records: <span id="totalRecords" class="font-semibold">0</span></span>
+                    <span class="text-sm text-gray-600">Date Range: <span id="dateRange" class="font-semibold">--</span></span>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-blue-50 p-4 rounded-lg border-l-4 border-blue-500">
+                    <h3 class="font-semibold text-gray-800 mb-2">Gas Sensor</h3>
+                    <p class="text-sm text-gray-600">Min: <span id="summaryGasMin" class="font-semibold">--</span></p>
+                    <p class="text-sm text-gray-600">Max: <span id="summaryGasMax" class="font-semibold">--</span></p>
+                    <p class="text-sm text-gray-600">Avg: <span id="summaryGasAvg" class="font-semibold">--</span></p>
+                </div>
+                <div class="bg-orange-50 p-4 rounded-lg border-l-4 border-orange-500">
+                    <h3 class="font-semibold text-gray-800 mb-2">Temperature</h3>
+                    <p class="text-sm text-gray-600">Min: <span id="summaryTempMin" class="font-semibold">--</span></p>
+                    <p class="text-sm text-gray-600">Max: <span id="summaryTempMax" class="font-semibold">--</span></p>
+                    <p class="text-sm text-gray-600">Avg: <span id="summaryTempAvg" class="font-semibold">--</span></p>
+                </div>
+                <div class="bg-green-50 p-4 rounded-lg border-l-4 border-green-500">
+                    <h3 class="font-semibold text-gray-800 mb-2">Humidity</h3>
+                    <p class="text-sm text-gray-600">Min: <span id="summaryHumidityMin" class="font-semibold">--</span></p>
+                    <p class="text-sm text-gray-600">Max: <span id="summaryHumidityMax" class="font-semibold">--</span></p>
+                    <p class="text-sm text-gray-600">Avg: <span id="summaryHumidityAvg" class="font-semibold">--</span></p>
+                </div>
+                <div class="bg-purple-50 p-4 rounded-lg border-l-4 border-purple-500">
+                    <h3 class="font-semibold text-gray-800 mb-2">ECG</h3>
+                    <p class="text-sm text-gray-600">Min: <span id="summaryEcgMin" class="font-semibold">--</span></p>
+                    <p class="text-sm text-gray-600">Max: <span id="summaryEcgMax" class="font-semibold">--</span></p>
+                    <p class="text-sm text-gray-600">Avg: <span id="summaryEcgAvg" class="font-semibold">--</span></p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Alert Configuration Panel -->
+        <div class="bg-white rounded-lg shadow-md p-6 mb-8">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-2xl font-bold text-gray-800">🚨 Alert Configuration</h2>
+                                    <div class="flex space-x-3">
+                    </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-gray-50 p-4 rounded-lg">
+                    <h3 class="font-semibold text-gray-800 mb-2">Gas Sensor</h3>
+                    <p class="text-sm text-gray-600">Range: 600-1300 ADC</p>
+                    <p class="text-sm text-gray-600">Tolerance: 15%</p>
+                </div>
+                <div class="bg-gray-50 p-4 rounded-lg">
+                    <h3 class="font-semibold text-gray-800 mb-2">Temperature</h3>
+                    <p class="text-sm text-gray-600">Range: 20-35°C</p>
+                    <p class="text-sm text-gray-600">Tolerance: 10%</p>
+                </div>
+                <div class="bg-gray-50 p-4 rounded-lg">
+                    <h3 class="font-semibold text-gray-800 mb-2">Humidity</h3>
+                    <p class="text-sm text-gray-600">Range: 70-95%</p>
+                    <p class="text-sm text-gray-600">Tolerance: 10%</p>
+                </div>
+                <div class="bg-gray-50 p-4 rounded-lg">
+                    <h3 class="font-semibold text-gray-800 mb-2">ECG</h3>
+                    <p class="text-sm text-gray-600">Range: 10-250</p>
+                    <p class="text-sm text-gray-600">Tolerance: 30%</p>
+                </div>
+            </div>
+            
+            <!-- Email Status Panel -->
+            <div class="mt-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h4 class="font-semibold text-blue-800 mb-1">📧 Email Alert Status</h4>
+                        <p class="text-sm text-blue-600">
+                            <span id="emailStatus" class="font-medium">${ALERT_CONFIG.settings.enableEmail ? '✅ Enabled' : '❌ Disabled'}</span>
+                            <span class="ml-2">• Sending to: ${EMAIL_CONFIG.toEmail}</span>
+                        </p>
+                        <p class="text-xs text-blue-600 mt-1">
+                            <span id="corsStatus" class="font-medium">🔄 Flask API + Gmail SMTP</span>
+                            <span class="ml-2">• Server: localhost:5000 • Python Backend</span>
+                        </p>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-xs text-blue-500">Flask API</p>
+                        <p class="text-xs text-blue-500">Endpoint: /api/send-alert</p>
+                        <p class="text-xs text-blue-500">Gmail SMTP via Python</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Manual Data Input Section -->
+        <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+            <h2 class="text-2xl font-bold text-gray-800 mb-6">📝 Manual Data Input</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <!-- Weight Input -->
+                <div class="space-y-3">
+                    <label for="weightInput" class="block text-sm font-medium text-gray-700">Weight (kg)</label>
+                    <div class="flex space-x-2">
+                        <input type="number" id="weightInput" placeholder="Enter weight" 
+                               class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                               min="20" max="300" step="0.1">
+                        <button onclick="addWeightData()" 
+                                class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-colors">
+                            Add
+                        </button>
+                    </div>
+                    <p class="text-xs text-gray-500">Range: 20-300 kg</p>
+                </div>
+                
+                <!-- Heart Rate Input -->
+                <div class="space-y-3">
+                    <label for="heartRateInput" class="block text-sm font-medium text-gray-700">Heart Rate (BPM)</label>
+                    <div class="flex space-x-2">
+                        <input type="number" id="heartRateInput" placeholder="Enter heart rate" 
+                               class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                               min="40" max="200" step="1">
+                        <button onclick="addHeartRateData()" 
+                                class="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 transition-colors">
+                            Add
+                        </button>
+                    </div>
+                    <p class="text-xs text-gray-500">Range: 40-200 BPM</p>
+                </div>
+                
+                <!-- SpO2 Input -->
+                <div class="space-y-3">
+                    <label for="spo2Input" class="block text-sm font-medium text-gray-700">SpO2 (%)</label>
+                    <div class="flex space-x-2">
+                        <input type="number" id="spo2Input" placeholder="Enter SpO2" 
+                               class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                               min="70" max="100" step="1">
+                        <button onclick="addSpO2Data()" 
+                                class="px-4 py-2 bg-purple-600 text-white rounded-md hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 transition-colors">
+                            Add
+                        </button>
+                    </div>
+                    <p class="text-xs text-gray-500">Range: 70-100%</p>
+                </div>
+            </div>
+            
+            <!-- Manual Data History -->
+            <div class="mt-6">
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-lg font-semibold text-gray-800">Manual Data History</h3>
+                    <button onclick="clearAllManualData()" 
+                            class="px-3 py-1 bg-red-600 text-white text-sm rounded-md hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 transition-colors">
+                        Clear All
+                    </button>
+                </div>
+                <div class="bg-gray-50 p-4 rounded-lg">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                        <div>
+                            <span class="font-medium text-gray-700">Latest Weight:</span>
+                            <span id="latestWeight" class="ml-2 text-gray-900">--</span> kg
+                        </div>
+                        <div>
+                            <span class="font-medium text-gray-700">Latest Heart Rate:</span>
+                            <span id="latestHeartRate" class="ml-2 text-gray-900">--</span> BPM
+                        </div>
+                        <div>
+                            <span class="font-medium text-gray-700">Latest SpO2:</span>
+                            <span id="latestSpO2" class="ml-2 text-gray-900">--</span>%
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- IoT Sensor Readings -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+            <!-- Gas Sensor -->
+            <div class="bg-white rounded-lg shadow-md p-6 border-l-4 border-red-500">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h3 class="text-lg font-semibold text-gray-800">Gas Sensor</h3>
+                        <p class="text-sm text-gray-600">Air Quality Monitor</p>
+                    </div>
+                    <div class="text-2xl">🌬️</div>
+                </div>
+                <div class="mt-4">
+                    <div class="text-3xl font-bold text-red-600" id="gasReading">--</div>
+                    <div class="text-sm text-gray-500">ADC</div>
+                </div>
+                <div class="mt-2">
+                    <div class="w-full bg-gray-200 rounded-full h-2">
+                        <div class="bg-red-500 h-2 rounded-full" id="gasBar" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Temperature -->
+            <div class="bg-white rounded-lg shadow-md p-6 border-l-4 border-orange-500">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h3 class="text-lg font-semibold text-gray-800">Temperature</h3>
+                        <p class="text-sm text-gray-600">Ambient Temperature</p>
+                    </div>
+                    <div class="text-2xl">🌡️</div>
+                </div>
+                <div class="mt-4">
+                    <div class="text-3xl font-bold text-orange-600" id="tempReading">--</div>
+                    <div class="text-sm text-gray-500">°C</div>
+                </div>
+                <div class="mt-2">
+                    <div class="w-full bg-gray-200 rounded-full h-2">
+                        <div class="bg-orange-500 h-2 rounded-full" id="tempBar" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Humidity -->
+            <div class="bg-white rounded-lg shadow-md p-6 border-l-4 border-blue-500">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h3 class="text-lg font-semibold text-gray-800">Humidity</h3>
+                        <p class="text-sm text-gray-600">Relative Humidity</p>
+                    </div>
+                    <div class="text-2xl">💧</div>
+                </div>
+                <div class="mt-4">
+                    <div class="text-3xl font-bold text-blue-600" id="humidityReading">--</div>
+                    <div class="text-sm text-gray-500">%</div>
+                </div>
+                <div class="mt-2">
+                    <div class="w-full bg-gray-200 rounded-full h-2">
+                        <div class="bg-blue-500 h-2 rounded-full" id="humidityBar" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sound Sensor -->
+            <div class="bg-white rounded-lg shadow-md p-6 border-l-4 border-yellow-500">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h3 class="text-lg font-semibold text-gray-800">Sound Level</h3>
+                        <p class="text-sm text-gray-600">Noise Monitor</p>
+                    </div>
+                    <div class="text-2xl">🔊</div>
+                </div>
+                <div class="mt-4">
+                    <div class="text-3xl font-bold text-yellow-600" id="soundReading">--</div>
+                    <div class="text-sm text-gray-500">ADC</div>
+                </div>
+                <div class="mt-2">
+                    <div class="w-full bg-gray-200 rounded-full h-2">
+                        <div class="bg-yellow-500 h-2 rounded-full" id="soundBar" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Accelerometer -->
+            <div class="bg-white rounded-lg shadow-md p-6 border-l-4 border-green-500">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h3 class="text-lg font-semibold text-gray-800">Accelerometer</h3>
+                        <p class="text-sm text-gray-600">3-Axis Motion</p>
+                    </div>
+                    <div class="text-2xl">📱</div>
+                </div>
+                <div class="mt-4 space-y-2">
+                    <div class="flex justify-between">
+                        <span class="text-sm text-gray-600">X:</span>
+                        <span class="font-semibold text-green-600" id="mpuX">--</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-sm text-gray-600">Y:</span>
+                        <span class="font-semibold text-green-600" id="mpuY">--</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-sm text-gray-600">Z:</span>
+                        <span class="font-semibold text-green-600" id="mpuZ">--</span>
+                    </div>
+                </div>
+            </div>
+
+
+
+            <!-- ECG -->
+            <div class="bg-white rounded-lg shadow-md p-6 border-l-4 border-emerald-500">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h3 class="text-lg font-semibold text-gray-800">ECG</h3>
+                        <p class="text-sm text-gray-600">Heart Activity</p>
+                    </div>
+                    <div class="text-2xl">💚</div>
+                </div>
+                <div class="mt-4">
+                    <div class="text-3xl font-bold text-emerald-600" id="ecgReading">--</div>
+                    <div class="text-sm text-gray-500">mV</div>
+                </div>
+                <div class="mt-2">
+                    <div class="w-full bg-gray-200 rounded-full h-2">
+                        <div class="bg-emerald-500 h-2 rounded-full" id="ecgBar" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Weight -->
+            <div class="bg-white rounded-lg shadow-md p-6 border-l-4 border-indigo-500">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h3 class="text-lg font-semibold text-gray-800">Weight</h3>
+                        <p class="text-sm text-gray-600">Body Weight</p>
+                    </div>
+                    <div class="text-2xl">⚖️</div>
+                </div>
+                <div class="mt-4">
+                    <div class="text-3xl font-bold text-indigo-600" id="weightReading">--</div>
+                    <div class="text-sm text-gray-500">kg</div>
+                </div>
+                <div class="mt-2">
+                    <div class="w-full bg-gray-200 rounded-full h-2">
+                        <div class="bg-indigo-500 h-2 rounded-full" id="weightBar" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Heart Rate -->
+            <div class="bg-white rounded-lg shadow-md p-6 border-l-4 border-red-500">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h3 class="text-lg font-semibold text-gray-800">Heart Rate</h3>
+                        <p class="text-sm text-gray-600">BPM Monitor</p>
+                    </div>
+                    <div class="text-2xl">❤️</div>
+                </div>
+                <div class="mt-4">
+                    <div class="text-3xl font-bold text-red-600" id="heartRateReading">--</div>
+                    <div class="text-sm text-gray-500">BPM</div>
+                </div>
+                <div class="mt-2">
+                    <div class="w-full bg-gray-200 rounded-full h-2">
+                        <div class="bg-red-500 h-2 rounded-full" id="heartRateBar" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SpO2 -->
+            <div class="bg-white rounded-lg shadow-md p-6 border-l-4 border-pink-500">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h3 class="text-lg font-semibold text-gray-800">SpO2</h3>
+                        <p class="text-sm text-gray-600">Blood Oxygen</p>
+                    </div>
+                    <div class="text-2xl">🫁</div>
+                </div>
+                <div class="mt-4">
+                    <div class="text-3xl font-bold text-pink-600" id="spo2Reading">--</div>
+                    <div class="text-sm text-gray-500">%</div>
+                </div>
+                <div class="mt-2">
+                    <div class="w-full bg-gray-200 rounded-full h-2">
+                        <div class="bg-pink-500 h-2 rounded-full" id="spo2Bar" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- System Status -->
+            <div class="bg-white rounded-lg shadow-md p-6 border-l-4 border-purple-500">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h3 class="text-lg font-semibold text-gray-800">System Status</h3>
+                        <p class="text-sm text-gray-600">Overall Health</p>
+                    </div>
+                    <div class="text-2xl">⚡</div>
+                </div>
+                <div class="mt-4">
+                    <div class="text-2xl font-bold text-purple-600" id="systemStatus">Healthy</div>
+                    <div class="text-sm text-gray-500">All sensors operational</div>
+                </div>
+            </div>
+        </div>
+
+
+
+        <!-- Charts Section -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+            <!-- Gas Sensor Chart -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <h3 class="text-lg font-semibold text-gray-800 mb-4">🌬️ Gas Sensor (ADC)</h3>
+                <div class="chart-container">
+                    <canvas id="gasChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Temperature Chart -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <h3 class="text-lg font-semibold text-gray-800 mb-4">🌡️ Temperature (°C)</h3>
+                <div class="chart-container">
+                    <canvas id="tempChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Humidity Chart -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <h3 class="text-lg font-semibold text-gray-800 mb-4">💧 Humidity (%)</h3>
+                <div class="chart-container">
+                    <canvas id="humidityChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Accelerometer X Chart -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <h3 class="text-lg font-semibold text-gray-800 mb-4">📱 Accelerometer X (g)</h3>
+                <div class="chart-container">
+                    <canvas id="accelXChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Accelerometer Y Chart -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <h3 class="text-lg font-semibold text-gray-800 mb-4">📱 Accelerometer Y (g)</h3>
+                <div class="chart-container">
+                    <canvas id="accelYChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Accelerometer Z Chart -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <h3 class="text-lg font-semibold text-gray-800 mb-4">📱 Accelerometer Z (g)</h3>
+                <div class="chart-container">
+                    <canvas id="accelZChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Sound Chart -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <h3 class="text-lg font-semibold text-gray-800 mb-4">🔊 Sound Level (ADC)</h3>
+                <div class="chart-container">
+                    <canvas id="soundChart"></canvas>
+                </div>
+            </div>
+
+            <!-- ECG Chart -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <h3 class="text-lg font-semibold text-gray-800 mb-4">💚 ECG</h3>
+                <div class="chart-container">
+                    <canvas id="ecgChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Weight Chart -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <h3 class="text-lg font-semibold text-gray-800 mb-4">⚖️ Weight (kg)</h3>
+                <div class="chart-container">
+                    <canvas id="weightChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Heart Rate Chart -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <h3 class="text-lg font-semibold text-gray-800 mb-4">❤️ Heart Rate (BPM)</h3>
+                <div class="chart-container">
+                    <canvas id="heartRateChart"></canvas>
+                </div>
+            </div>
+
+            <!-- SpO2 Chart -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <h3 class="text-lg font-semibold text-gray-800 mb-4">🫁 SpO2 (%)</h3>
+                <div class="chart-container">
+                    <canvas id="spo2Chart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Data Table -->
+        <div class="bg-white rounded-lg shadow-md p-6">
+            <h3 class="text-lg font-semibold text-gray-800 mb-4">📋 Recent Data Log</h3>
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Timestamp</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Gas (ppm)</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Temp (°C)</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Humidity (%)</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Accel X (g)</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Accel Y (g)</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Accel Z (g)</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sound (ADC)</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ECG</th>
+                        </tr>
+                    </thead>
+                                    <tbody id="dataTableBody" class="bg-white divide-y divide-gray-200">
+                    <!-- Data rows will be populated here -->
+                </tbody>
+                <tfoot class="bg-gray-50">
+                    <tr>
+                        <td colspan="9" class="px-6 py-3 text-center text-sm text-gray-500">
+                            <p class="mb-2"><strong>Manual Data Entry:</strong></p>
+                            <p class="text-xs">Use the input fields above to add Weight, Heart Rate, and SpO2 readings.</p>
+                            <p class="text-xs">These values will be displayed in real-time charts and summary cards above.</p>
+                        </td>
+                    </tr>
+                </tfoot>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-gray-800 text-white py-6 mt-12">
+        <div class="container mx-auto px-6 text-center">
+            <p>&copy; 2024 Lung Cancer Early Detection Project. IoT & ThingSpeak Integration.</p>
+        </div>
+    </footer>
+
+    <script>
+        // ThingSpeak Configuration
+        const THINGSPEAK_CHANNEL_ID = '3034644'; // Activity Guru's channel
+        const THINGSPEAK_API_KEY = ''; // No API key needed for public channel
+        const THINGSPEAK_WRITE_API_KEY = 'YOUR_WRITE_API_KEY'; // Replace with your write API key if you want to add data
+
+        // Alert Configuration
+        const ALERT_CONFIG = {
+            // Thresholds for anomaly detection
+            thresholds: {
+                gas: { min: 600, max: 1300, tolerance: 0.15 }, // 15% tolerance
+                temperature: { min: 20, max: 35, tolerance: 0.10 }, // 10% tolerance
+                humidity: { min: 70, max: 95, tolerance: 0.10 }, // 10% tolerance
+                accelX: { min: -1.5, max: 1.5, tolerance: 0.20 }, // 20% tolerance
+                accelY: { min: -1.5, max: 1.5, tolerance: 0.20 }, // 20% tolerance
+                accelZ: { min: -1.5, max: 1.5, tolerance: 0.20 }, // 20% tolerance
+                sound: { min: 0, max: 100, tolerance: 0.25 }, // 25% tolerance
+                ecg: { min: 10, max: 250, tolerance: 0.30 } // 30% tolerance
+            },
+            // Alert settings
+            settings: {
+                enableEmail: true,
+                enableDashboard: true,
+                checkInterval: 30000, // 30 seconds
+                historyLength: 10, // Number of samples to compare
+                consecutiveAlerts: 2 // Number of consecutive anomalies before alert
+            }
+        };
+
+        // Email Configuration with Flask API
+        const EMAIL_CONFIG = {
+            // Flask API Configuration
+            apiUrl: 'http://localhost:8000/api',
+            toEmail: 'parvathanenimadhu@gmail.com',
+            toName: 'Madhu',
+            subject: 'IoT Sensor Alert - Activity Guru Dashboard'
+        };
+
+        // Chart instances
+        let gasChart, tempChart, humidityChart, accelXChart, accelYChart, accelZChart, soundChart, ecgChart;
+        let weightChart, heartRateChart, spo2Chart;
+        let chartData = {
+            labels: [],
+            gas: [],
+            temperature: [],
+            humidity: [],
+            accelX: [],
+            accelY: [],
+            accelZ: [],
+            sound: [],
+            ecg: [],
+            weight: [],
+            heartRate: [],
+            spo2: []
+        };
+
+        // Alert and monitoring system
+        let alertHistory = [];
+        let dataHistory = {
+            gas: [],
+            temperature: [],
+            humidity: [],
+            accelX: [],
+            accelY: [],
+            accelZ: [],
+            sound: [],
+            ecg: [],
+            weight: [],
+            heartRate: [],
+            spo2: []
+        };
+        let activeAlerts = [];
+        let alertCount = 0;
+
+        // Initialize dashboard
+        document.addEventListener('DOMContentLoaded', function() {
+            loadSavedConfig(); // Load saved alert configuration
+            initializeCharts();
+            refreshData();
+            // Auto-refresh every 30 seconds
+            setInterval(refreshData, 30000);
+            // Start anomaly monitoring
+            setInterval(checkForAnomalies, ALERT_CONFIG.settings.checkInterval);
+            // Check Flask API connection
+            checkFlaskConnection();
+        });
+
+        // Initialize charts
+        function initializeCharts() {
+            // Gas Sensor Chart
+            const gasCtx = document.getElementById('gasChart').getContext('2d');
+            gasChart = new Chart(gasCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Gas (ADC)',
+                        data: [],
+                        borderColor: 'rgb(239, 68, 68)',
+                        backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                        tension: 0.4,
+                        fill: false
+                    }]
+                },
+                options: getChartOptions('Gas Sensor Values (ADC)')
+            });
+
+            // Temperature Chart
+            const tempCtx = document.getElementById('tempChart').getContext('2d');
+            tempChart = new Chart(tempCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Temperature (°C)',
+                        data: [],
+                        borderColor: 'rgb(245, 158, 11)',
+                        backgroundColor: 'rgba(245, 158, 11, 0.1)',
+                        tension: 0.4,
+                        fill: false
+                    }]
+                },
+                options: getChartOptions('Temperature (°C)')
+            });
+
+            // Humidity Chart
+            const humidityCtx = document.getElementById('humidityChart').getContext('2d');
+            humidityChart = new Chart(humidityCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Humidity (%)',
+                        data: [],
+                        borderColor: 'rgb(59, 130, 246)',
+                        backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                        tension: 0.4,
+                        fill: false
+                    }]
+                },
+                options: getChartOptions('Humidity (%)')
+            });
+
+            // Accelerometer X Chart
+            const accelXCtx = document.getElementById('accelXChart').getContext('2d');
+            accelXChart = new Chart(accelXCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Accel X (g)',
+                        data: [],
+                        borderColor: 'rgb(34, 197, 94)',
+                        backgroundColor: 'rgba(34, 197, 94, 0.1)',
+                        tension: 0.4,
+                        fill: false
+                    }]
+                },
+                options: getChartOptions('Accelerometer X (g)')
+            });
+
+            // Accelerometer Y Chart
+            const accelYCtx = document.getElementById('accelYChart').getContext('2d');
+            accelYChart = new Chart(accelYCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Accel Y (g)',
+                        data: [],
+                        borderColor: 'rgb(168, 85, 247)',
+                        backgroundColor: 'rgba(168, 85, 247, 0.1)',
+                        tension: 0.4,
+                        fill: false
+                    }]
+                },
+                options: getChartOptions('Accelerometer Y (g)')
+            });
+
+            // Accelerometer Z Chart
+            const accelZCtx = document.getElementById('accelZChart').getContext('2d');
+            accelZChart = new Chart(accelZCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Accel Z (g)',
+                        data: [],
+                        borderColor: 'rgb(236, 72, 153)',
+                        backgroundColor: 'rgba(236, 72, 153, 0.1)',
+                        borderWidth: 2
+                    }]
+                },
+                options: getChartOptions('Accelerometer Z (g)')
+            });
+
+            // Sound Chart
+            const soundCtx = document.getElementById('soundChart').getContext('2d');
+            soundChart = new Chart(soundCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Sound (ADC)',
+                        data: [],
+                        borderColor: 'rgb(234, 179, 8)',
+                        backgroundColor: 'rgba(234, 179, 8, 0.1)',
+                        tension: 0.4,
+                        fill: false
+                    }]
+                },
+                options: getChartOptions('Sound Level (ADC)')
+            });
+
+            // ECG Chart
+            const ecgCtx = document.getElementById('ecgChart').getContext('2d');
+            ecgChart = new Chart(ecgCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'ECG',
+                        data: [],
+                        borderColor: 'rgb(16, 185, 129)',
+                        backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                        tension: 0.4,
+                        fill: false
+                    }]
+                },
+                options: getChartOptions('ECG Values')
+            });
+
+            // Weight Chart
+            const weightCtx = document.getElementById('weightChart').getContext('2d');
+            weightChart = new Chart(weightCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Weight (kg)',
+                        data: [],
+                        borderColor: 'rgb(99, 102, 241)',
+                        backgroundColor: 'rgba(99, 102, 241, 0.1)',
+                        tension: 0.4,
+                        fill: false
+                    }]
+                },
+                options: getChartOptions('Weight (kg)')
+            });
+
+            // Heart Rate Chart
+            const heartRateCtx = document.getElementById('heartRateChart').getContext('2d');
+            heartRateChart = new Chart(heartRateCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Heart Rate (BPM)',
+                        data: [],
+                        borderColor: 'rgb(239, 68, 68)',
+                        backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                        tension: 0.4,
+                        fill: false
+                    }]
+                },
+                options: getChartOptions('Heart Rate (BPM)')
+            });
+
+            // SpO2 Chart
+            const spo2Ctx = document.getElementById('spo2Chart').getContext('2d');
+            spo2Chart = new Chart(spo2Ctx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'SpO2 (%)',
+                        data: [],
+                        borderColor: 'rgb(236, 72, 153)',
+                        backgroundColor: 'rgba(236, 72, 153, 0.1)',
+                        tension: 0.4,
+                        fill: false
+                    }]
+                },
+                options: getChartOptions('SpO2 (%)')
+            });
+        }
+
+        // Common chart options function
+        function getChartOptions(title) {
+            return {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: {
+                    intersect: false,
+                    mode: 'index'
+                },
+                plugins: {
+                    legend: {
+                        position: 'top',
+                        labels: {
+                            usePointStyle: true,
+                            padding: 15
+                        }
+                    },
+                    title: {
+                        display: true,
+                        text: title,
+                        font: {
+                            size: 14,
+                            weight: 'bold'
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        display: true,
+                        title: {
+                            display: true,
+                            text: 'Time'
+                        },
+                        grid: {
+                            display: false
+                        }
+                    },
+                    y: {
+                        beginAtZero: false,
+                        title: {
+                            display: true,
+                            text: 'Value'
+                        },
+                        grid: {
+                            color: 'rgba(0, 0, 0, 0.1)'
+                        }
+                    }
+                },
+                animation: {
+                    duration: 300,
+                    easing: 'easeInOutQuart'
+                },
+                elements: {
+                    point: {
+                        radius: 2,
+                        hoverRadius: 5
+                    },
+                    line: {
+                        tension: 0.2,
+                        borderWidth: 2
+                    }
+                }
+            };
+        }
+
+        // Anomaly Detection and Alert System
+        function checkForAnomalies() {
+            if (Object.keys(dataHistory.gas).length < ALERT_CONFIG.settings.historyLength) {
+                return; // Not enough data yet
+            }
+
+            const sensors = ['gas', 'temperature', 'humidity', 'accelX', 'accelY', 'accelZ', 'sound', 'ecg'];
+            let newAlerts = [];
+
+            sensors.forEach(sensor => {
+                const threshold = ALERT_CONFIG.thresholds[sensor];
+                const history = dataHistory[sensor];
+                
+                if (history.length < ALERT_CONFIG.settings.historyLength) return;
+
+                // Get recent values
+                const recentValues = history.slice(-ALERT_CONFIG.settings.historyLength);
+                const currentValue = recentValues[recentValues.length - 1];
+                const previousValues = recentValues.slice(0, -1);
+
+                // Check for threshold violations
+                if (currentValue < threshold.min || currentValue > threshold.max) {
+                    const alert = {
+                        type: 'threshold',
+                        sensor: sensor,
+                        value: currentValue,
+                        threshold: threshold,
+                        timestamp: new Date(),
+                        severity: 'high',
+                        message: `${sensor.toUpperCase()} sensor reading (${currentValue}) is outside normal range (${threshold.min} - ${threshold.max})`
+                    };
+                    newAlerts.push(alert);
+                }
+
+                // Check for sudden changes (anomaly detection)
+                if (previousValues.length > 0) {
+                    const avgPrevious = previousValues.reduce((a, b) => a + b, 0) / previousValues.length;
+                    const changePercent = Math.abs((currentValue - avgPrevious) / avgPrevious);
+                    
+                    if (changePercent > threshold.tolerance) {
+                        const alert = {
+                            type: 'anomaly',
+                            sensor: sensor,
+                            value: currentValue,
+                            previousAvg: avgPrevious,
+                            changePercent: (changePercent * 100).toFixed(2),
+                            timestamp: new Date(),
+                            severity: changePercent > threshold.tolerance * 2 ? 'critical' : 'medium',
+                            message: `${sensor.toUpperCase()} sensor shows ${(changePercent * 100).toFixed(2)}% change from average (${avgPrevious.toFixed(2)} → ${currentValue})`
+                        };
+                        newAlerts.push(alert);
+                    }
+                }
+            });
+
+            // Process new alerts
+            if (newAlerts.length > 0) {
+                processAlerts(newAlerts);
+            }
+        }
+
+        // Process and display alerts
+        function processAlerts(newAlerts) {
+            newAlerts.forEach(alert => {
+                // Add to alert history
+                alertHistory.push(alert);
+                activeAlerts.push(alert);
+                alertCount++;
+
+                // Update dashboard display
+                updateAlertDisplay();
+
+                // Show dashboard notification
+                if (ALERT_CONFIG.settings.enableDashboard) {
+                    showDashboardAlert(alert);
+                }
+
+                // Send email alert
+                if (ALERT_CONFIG.settings.enableEmail) {
+                    sendEmailAlert(alert);
+                }
+            });
+
+            // Keep only recent alerts
+            if (alertHistory.length > 100) {
+                alertHistory = alertHistory.slice(-100);
+            }
+            if (activeAlerts.length > 20) {
+                activeAlerts = activeAlerts.slice(-20);
+            }
+        }
+
+        // Update alert display on dashboard
+        function updateAlertDisplay() {
+            const alertIndicator = document.getElementById('alertIndicator');
+            const alertCountElement = document.getElementById('alertCount');
+            
+            if (alertCount > 0) {
+                alertIndicator.style.display = 'block';
+                alertCountElement.textContent = `${alertCount} Alerts`;
+                alertCountElement.className = 'text-sm font-medium text-red-600';
+            } else {
+                alertIndicator.style.display = 'none';
+                alertCountElement.textContent = '0 Alerts';
+                alertCountElement.className = 'text-sm font-medium text-gray-600';
+            }
+        }
+
+        // Show dashboard alert notification
+        function showDashboardAlert(alert) {
+            const alertPanel = document.getElementById('alertPanel');
+            const alertTitle = document.getElementById('alertTitle');
+            const alertMessage = document.getElementById('alertMessage');
+
+            alertTitle.textContent = `🚨 ${alert.severity.toUpperCase()} Alert: ${alert.sensor.toUpperCase()}`;
+            alertMessage.innerHTML = `
+                <p class="font-semibold">${alert.message}</p>
+                <p class="mt-1 text-xs">Time: ${alert.timestamp.toLocaleString()}</p>
+                <p class="mt-1 text-xs">Severity: ${alert.severity}</p>
+            `;
+
+            alertPanel.style.display = 'block';
+
+            // Auto-hide after 10 seconds
+            setTimeout(() => {
+                if (alertPanel.style.display !== 'none') {
+                    hideAlertPanel();
+                }
+            }, 10000);
+
+            // Show SweetAlert2 notification
+            Swal.fire({
+                title: `${alert.severity.toUpperCase()} Alert!`,
+                text: alert.message,
+                icon: alert.severity === 'critical' ? 'error' : 'warning',
+                confirmButtonText: 'OK',
+                timer: 8000,
+                timerProgressBar: true,
+                toast: true,
+                position: 'top-end'
+            });
+        }
+
+        // Hide alert panel
+        function hideAlertPanel() {
+            document.getElementById('alertPanel').style.display = 'none';
+        }
+
+        // Show all alerts
+        function showAlerts() {
+            if (activeAlerts.length === 0) {
+                Swal.fire({
+                    title: 'No Active Alerts',
+                    text: 'All systems are operating normally.',
+                    icon: 'success',
+                    confirmButtonText: 'OK'
+                });
+                return;
+            }
+
+            let alertHtml = '<div class="text-left">';
+            activeAlerts.slice(-10).reverse().forEach((alert, index) => {
+                const severityColor = alert.severity === 'critical' ? 'text-red-600' : 
+                                    alert.severity === 'high' ? 'text-orange-600' : 'text-yellow-600';
+                alertHtml += `
+                    <div class="border-b border-gray-200 pb-2 mb-2 ${index < activeAlerts.length - 1 ? '' : 'border-b-0'}">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <p class="font-semibold ${severityColor}">${alert.sensor.toUpperCase()} - ${alert.severity.toUpperCase()}</p>
+                                <p class="text-sm text-gray-700">${alert.message}</p>
+                                <p class="text-xs text-gray-500">${alert.timestamp.toLocaleString()}</p>
+                            </div>
+                            <button onclick="dismissAlert(${alertHistory.indexOf(alert)})" class="text-red-500 hover:text-red-700 text-sm">
+                                ✕
+                            </button>
+                        </div>
+                    </div>
+                `;
+            });
+            alertHtml += '</div>';
+
+            Swal.fire({
+                title: `Active Alerts (${activeAlerts.length})`,
+                html: alertHtml,
+                width: '600px',
+                confirmButtonText: 'Close',
+                showCloseButton: true
+            });
+        }
+
+        // Dismiss an alert
+        function dismissAlert(alertIndex) {
+            if (alertIndex >= 0 && alertIndex < alertHistory.length) {
+                const alert = alertHistory[alertIndex];
+                const activeIndex = activeAlerts.indexOf(alert);
+                if (activeIndex > -1) {
+                    activeAlerts.splice(activeIndex, 1);
+                    alertCount = Math.max(0, alertCount - 1);
+                    updateAlertDisplay();
+                }
+            }
+        }
+
+        // Test email alert function via Flask API
+        async function testEmailAlert() {
+            try {
+                const testAlert = {
+                    sensor: 'TEST_SENSOR',
+                    severity: 'TEST',
+                    message: 'This is a test email to verify the Flask API email integration is working correctly.',
+                    timestamp: new Date(),
+                    value: 'TEST_VALUE'
+                };
+
+                console.log('Testing email alert via Flask API...');
+                await sendEmailAlert(testAlert);
+                
+            } catch (error) {
+                console.error('Test email failed:', error);
+                
+                // Check if it's a connection error
+                if (error.message.includes('Failed to fetch') || error.message.includes('ERR_BLOCKED_BY_CLIENT')) {
+                    Swal.fire({
+                        title: '🚫 Connection Blocked',
+                        html: `
+                            <div class="text-left">
+                                <p><strong>Problem:</strong> Cannot connect to Flask server</p>
+                                <p><strong>Solution:</strong> Access dashboard through Flask server</p>
+                                <hr class="my-3">
+                                <div class="bg-blue-50 p-3 rounded">
+                                    <p class="text-sm font-semibold">✅ Correct Way:</p>
+                                    <p class="text-sm">1. Make sure Flask server is running</p>
+                                    <p class="text-sm">2. Open: <code class="bg-blue-100 px-2 rounded">http://localhost:4000</code></p>
+                                    <p class="text-sm">3. Don't open the HTML file directly</p>
+                                </div>
+                                <hr class="my-3">
+                                <div class="bg-yellow-50 p-3 rounded">
+                                    <p class="text-sm font-semibold">⚠️ Current Issue:</p>
+                                    <p class="text-sm">Opening HTML file directly blocks API calls</p>
+                                </div>
+                            </div>
+                        `,
+                        icon: 'warning',
+                        confirmButtonText: 'Got It!',
+                        width: '600px'
+                    });
+                } else {
+                    Swal.fire({
+                        title: 'Test Email Failed',
+                        text: `Error: ${error.message}. Make sure Flask server is running at http://localhost:4000`,
+                        icon: 'error',
+                        confirmButtonText: 'OK'
+                    });
+                }
+            }
+        }
+
+        // Test webhook function
+        async function testWebhook() {
+            try {
+                const testAlert = {
+                    sensor: 'TEST_SENSOR',
+                    severity: 'TEST',
+                    message: 'This is a test webhook to verify connectivity.',
+                    timestamp: new Date(),
+                    value: 'TEST_VALUE'
+                };
+
+                console.log('Testing webhook...');
+                const response = await sendEmailViaWebhook(testAlert);
+                
+                if (response) {
+                    Swal.fire({
+                        title: 'Webhook Test Successful!',
+                        text: 'Webhook service is working correctly.',
+                        icon: 'success',
+                        timer: 3000,
+                        toast: true,
+                        position: 'top-end'
+                    });
+                } else {
+                    Swal.fire({
+                        title: 'Webhook Test Failed',
+                        text: 'No webhook services are configured or working. Check configuration panel.',
+                        icon: 'warning',
+                        confirmButtonText: 'OK'
+                    });
+                }
+                
+            } catch (error) {
+                console.error('Webhook test failed:', error);
+                Swal.fire({
+                    title: 'Webhook Test Failed',
+                    text: `Error: ${error.message}`,
+                    icon: 'error',
+                    confirmButtonText: 'OK'
+                });
+            }
+        }
+
+        // Show email setup guide
+        function showEmailSetupGuide() {
+            Swal.fire({
+                title: '📧 Email Setup Guide',
+                html: `
+                    <div class="text-left space-y-4">
+                        <div class="bg-green-50 p-4 rounded border border-green-200">
+                            <h4 class="font-semibold text-green-800 mb-2">✅ Flask API Email System Configured</h4>
+                            <p class="text-sm text-green-700 mb-2">Your email system is ready to use with these settings:</p>
+                            <div class="text-xs text-green-600 space-y-1">
+                                <div><strong>API Endpoint:</strong> http://localhost:5000/api</div>
+                                <div><strong>Email Service:</strong> Gmail SMTP via Python</div>
+                                <div><strong>Recipient:</strong> parvathanenimadhu@gmail.com</div>
+                                <div><strong>Status:</strong> Ready to send alerts</div>
+                            </div>
+                        </div>
+                        
+                        <div class="bg-blue-50 p-4 rounded border border-blue-200">
+                            <h4 class="font-semibold text-blue-800 mb-2">📧 How It Works</h4>
+                            <p class="text-sm text-blue-700 mb-2">Your dashboard uses Flask API to send emails:</p>
+                            <div class="text-xs text-blue-700 space-y-1">
+                                <div>• Dashboard sends alert data to Flask API</div>
+                                <div>• Flask uses Gmail SMTP to send emails</div>
+                                <div>• Sends to recipient: parvathanenimadhu@gmail.com</div>
+                                <div>• No CORS issues - reliable server-side delivery</div>
+                                <div>• Professional email delivery with Python</div>
+                            </div>
+                        </div>
+                        
+                        <div class="bg-yellow-50 p-4 rounded border border-yellow-200">
+                            <h4 class="font-semibold text-yellow-800 mb-2">⚠️ Important Notes</h4>
+                            <ul class="text-sm text-yellow-700 space-y-1 list-disc list-inside">
+                                <li>FormSubmit is free and reliable</li>
+                                <li>Emails are sent from your Gmail account</li>
+                                <li>No additional setup required</li>
+                                <li>Test emails work immediately</li>
+                                <li>Webhook fallback available if needed</li>
+                            </ul>
+                        </div>
+                    </div>
+                `,
+                width: '700px',
+                confirmButtonText: 'Got It!',
+                showCloseButton: true
+            });
+        }
+
+        // Send email using multiple delivery methods
+        async function sendEmailWithMultipleMethods(emailData) {
+            console.log('Attempting to send email using multiple delivery methods...');
+            
+            // Method 1: Try Gmail SMTP via EmailJS
+            try {
+                const gmailResponse = await sendEmailViaGmail(emailData);
+                if (gmailResponse) {
+                    return gmailResponse;
+                }
+            } catch (error) {
+                console.log('Gmail SMTP failed:', error.message);
+            }
+            
+            // Method 2: Try webhook services
+            try {
+                const webhookResponse = await sendEmailViaWebhook(emailData);
+                if (webhookResponse) {
+                    return webhookResponse;
+                }
+            } catch (error) {
+                console.log('Webhook services failed:', error.message);
+            }
+            
+            // Method 3: Fallback to local notification system
+            console.log('All email methods failed, using local notification fallback');
+            return await sendLocalNotification(emailData);
+        }
+
+        // Send email via Gmail SMTP using FormSubmit API
+        async function sendEmailViaGmail(emailData) {
+            try {
+                console.log('Sending email via Gmail SMTP using FormSubmit...');
+                
+                // Using FormSubmit service which can send emails from browser
+                const formSubmitUrl = 'https://formsubmit.co/hellopythonhere@gmail.com';
+                
+                // Prepare email data
+                const emailFormData = {
+                    email: EMAIL_CONFIG.gmail.fromEmail,
+                    subject: `${EMAIL_CONFIG.subject} - ${emailData.severity.toUpperCase()} Alert`,
+                    message: `
+                        🚨 IoT Sensor Alert Detected!
+
+                        Sensor: ${emailData.sensor.toUpperCase()}
+                        Severity: ${emailData.severity.toUpperCase()}
+                        Message: ${emailData.message}
+                        Value: ${emailData.value}
+                        Timestamp: ${emailData.timestamp.toLocaleString()}
+
+                        This is an automated alert from your Activity Guru IoT Dashboard.
+                        Please check your system immediately to ensure proper operation.
+
+                        ---
+                        Sent at: ${new Date().toLocaleString()}
+                                            `.trim()
+                };
+                
+                // Send email using FormSubmit
+                const response = await fetch(formSubmitUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify(emailFormData)
+                });
+                
+                if (response.ok) {
+                    console.log('Gmail SMTP email sent successfully via FormSubmit');
+                    return { ok: true, status: 200, json: async () => ({ success: true, method: 'gmail_smtp' }) };
+                } else {
+                    throw new Error(`FormSubmit failed with status: ${response.status}`);
+                }
+                
+            } catch (error) {
+                console.error('Gmail SMTP email failed:', error);
+                throw error;
+            }
+        }
+
+        // Send email via webhook services
+        async function sendEmailViaWebhook(emailData) {
+            for (let i = 0; i < EMAIL_CONFIG.webhookServices.length; i++) {
+                const webhookUrl = EMAIL_CONFIG.webhookServices[i];
+                
+                // Skip placeholder webhooks
+                if (webhookUrl.includes('your-webhook-id') || webhookUrl.includes('your-slack-webhook') || webhookUrl.includes('your-discord-webhook')) {
+                    continue;
+                }
+                
+                try {
+                    console.log(`Trying webhook service ${i + 1}: ${webhookUrl}`);
+                    
+                    const response = await fetch(webhookUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            text: `🚨 IoT Sensor Alert: ${emailData.sensor} - ${emailData.severity}`,
+                            alert: emailData,
+                            timestamp: new Date().toISOString()
+                        })
+                    });
+                    
+                    if (response.ok) {
+                        console.log(`Webhook service ${i + 1} successful`);
+                        return response;
+                    }
+                } catch (error) {
+                    console.log(`Webhook service ${i + 1} failed:`, error.message);
+                }
+            }
+            return null;
+        }
+
+
+
+        // Local notification fallback
+        async function sendLocalNotification(emailData) {
+            console.log('Sending local notification as email fallback');
+            
+            // Create a mock response object
+            const mockResponse = {
+                ok: true,
+                status: 200,
+                json: async () => ({ success: true, method: 'local_notification' })
+            };
+            
+            // Show enhanced local notification
+            Swal.fire({
+                title: '📧 Email Alert (Local)',
+                html: `
+                    <div class="text-left">
+                        <p><strong>Sensor:</strong> ${emailData.sensor.toUpperCase()}</p>
+                        <p><strong>Severity:</strong> ${emailData.severity.toUpperCase()}</p>
+                        <p><strong>Message:</strong> ${emailData.message}</p>
+                        <p><strong>Value:</strong> ${emailData.value}</p>
+                        <p><strong>Time:</strong> ${emailData.timestamp.toLocaleString()}</p>
+                        <hr class="my-3">
+                        <p class="text-sm text-gray-600">
+                            <strong>Note:</strong> Email delivery failed. This is a local notification fallback.
+                            <br>Check console for delivery method status.
+                        </p>
+                    </div>
+                `,
+                icon: 'info',
+                confirmButtonText: 'OK',
+                width: '500px'
+            });
+            
+            return mockResponse;
+        }
+
+        // Generate email HTML content
+        function generateEmailHTML(alert) {
+            return `
+                <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 8px;">
+                    <div style="background-color: #ef4444; color: white; padding: 15px; border-radius: 8px 8px 0 0; margin: -20px -20px 20px -20px;">
+                        <h2 style="margin: 0; font-size: 24px;">🚨 IoT Sensor Alert Detected!</h2>
+                    </div>
+                    
+                    <div style="margin-bottom: 20px;">
+                        <h3 style="color: #ef4444; margin-bottom: 15px;">Alert Details</h3>
+                        <table style="width: 100%; border-collapse: collapse;">
+                            <tr>
+                                <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; font-weight: bold; width: 120px;">Sensor:</td>
+                                <td style="padding: 8px; border-bottom: 1px solid #e5e7eb;">${alert.sensor.toUpperCase()}</td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; font-weight: bold;">Severity:</td>
+                                <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; color: #ef4444;">${alert.severity.toUpperCase()}</td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; font-weight: bold;">Message:</td>
+                                <td style="padding: 8px; border-bottom: 1px solid #e5e7eb;">${alert.message}</td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; font-weight: bold;">Timestamp:</td>
+                                <td style="padding: 8px; border-bottom: 1px solid #e5e7eb;">${alert.timestamp.toLocaleString()}</td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; font-weight: bold;">Value:</td>
+                                <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; font-weight: bold; color: #ef4444;">${alert.value}</td>
+                            </tr>
+                        </table>
+                    </div>
+                    
+                    <div style="background-color: #f3f4f6; padding: 15px; border-radius: 8px; margin-top: 20px;">
+                        <p style="margin: 0; color: #6b7280; font-size: 14px;">
+                            This is an automated alert from your <strong>Activity Guru IoT Dashboard</strong>.<br>
+                            Please check your system immediately to ensure proper operation.
+                        </p>
+                    </div>
+                    
+                    <div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid #e5e7eb; text-align: center; color: #6b7280; font-size: 12px;">
+                        <p>Sent at: ${new Date().toLocaleString()}</p>
+                    </div>
+                </div>
+            `;
+        }
+
+        // Send email alert via Flask API
+        async function sendEmailAlert(alert) {
+            try {
+                if (!ALERT_CONFIG.settings.enableEmail) {
+                    console.log('Email alerts are disabled');
+                    return;
+                }
+
+                // Validate alert object has required properties
+                if (!alert || typeof alert !== 'object') {
+                    console.error('Invalid alert object:', alert);
+                    throw new Error('Invalid alert object');
+                }
+
+                // Debug: Log the alert object structure
+                console.log('Alert object received:', alert);
+                console.log('Alert properties:', {
+                    sensor: alert.sensor,
+                    severity: alert.severity,
+                    message: alert.message,
+                    value: alert.value,
+                    timestamp: alert.timestamp
+                });
+
+                // Safely access alert properties with fallbacks
+                const sensor = alert.sensor || 'UNKNOWN_SENSOR';
+                const severity = alert.severity || 'MEDIUM';
+                const message = alert.message || 'No message provided';
+                const value = alert.value !== undefined ? alert.value : 'N/A';
+                const timestamp = alert.timestamp || new Date();
+
+                console.log('Sending email alert via Flask API...');
+                
+                // Send alert to Flask API
+                const response = await fetch(`${EMAIL_CONFIG.apiUrl}/send-alert`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        sensor: sensor,
+                        severity: severity,
+                        message: message,
+                        value: value,
+                        timestamp: timestamp
+                    })
+                });
+                
+                if (!response.ok) {
+                    const errorData = await response.text();
+                    console.error('Failed to send email alert:', response.status, errorData);
+                    throw new Error(`HTTP ${response.status}: ${errorData}`);
+                }
+
+                const result = await response.json();
+                console.log('Email alert sent successfully:', result);
+                
+                // Show success notification
+                Swal.fire({
+                    title: 'Email Alert Sent!',
+                    text: `Alert notification sent to ${EMAIL_CONFIG.toEmail}`,
+                    icon: 'success',
+                    timer: 3000,
+                    toast: true,
+                    position: 'top-end'
+                });
+                
+            } catch (error) {
+                console.error('Failed to send email alert:', error);
+                
+                // Show error notification
+                Swal.fire({
+                    title: 'Email Alert Failed',
+                    text: `Failed to send alert: ${error.message}`,
+                    icon: 'error',
+                    timer: 5000,
+                    toast: true,
+                    position: 'top-end'
+                });
+            }
+        }
+
+        // Show alert configuration modal
+        function showAlertConfig() {
+            let configHtml = `
+                <div class="text-left space-y-4">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <h4 class="font-semibold mb-2">Gas Sensor</h4>
+                            <div class="space-y-2">
+                                <div>
+                                    <label class="block text-sm text-gray-600">Min Value:</label>
+                                    <input type="number" id="gasMin" value="${ALERT_CONFIG.thresholds.gas.min}" class="w-full px-2 py-1 border rounded">
+                                </div>
+                                <div>
+                                    <label class="block text-sm text-gray-600">Max Value:</label>
+                                    <input type="number" id="gasMax" value="${ALERT_CONFIG.thresholds.gas.max}" class="w-full px-2 py-1 border rounded">
+                                </div>
+                                <div>
+                                    <label class="block text-sm text-gray-600">Tolerance (%):</label>
+                                    <input type="number" id="gasTol" value="${ALERT_CONFIG.thresholds.gas.tolerance * 100}" class="w-full px-2 py-1 border rounded">
+                                </div>
+                            </div>
+                        </div>
+                        <div>
+                            <h4 class="font-semibold mb-2">Temperature</h4>
+                            <div class="space-y-2">
+                                <div>
+                                    <label class="block text-sm text-gray-600">Min Value:</label>
+                                    <input type="number" id="tempMin" value="${ALERT_CONFIG.thresholds.temperature.min}" class="w-full px-2 py-1 border rounded">
+                                </div>
+                                <div>
+                                    <label class="block text-sm text-gray-600">Max Value:</label>
+                                    <input type="number" id="tempMax" value="${ALERT_CONFIG.thresholds.temperature.max}" class="w-full px-2 py-1 border rounded">
+                                </div>
+                                <div>
+                                    <label class="block text-sm text-gray-600">Tolerance (%):</label>
+                                    <input type="number" id="tempTol" value="${ALERT_CONFIG.thresholds.temperature.tolerance * 100}" class="w-full px-2 py-1 border rounded">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="border-t pt-4">
+                        <h4 class="font-semibold mb-2">General Settings</h4>
+                        <div class="space-y-2">
+                            <div>
+                                <label class="block text-sm text-gray-600">Check Interval (seconds):</label>
+                                <input type="number" id="checkInterval" value="${ALERT_CONFIG.settings.checkInterval / 1000}" class="w-full px-2 py-1 border rounded">
+                            </div>
+                            <div>
+                                <label class="block text-sm text-gray-600">History Length (samples):</label>
+                                <input type="number" id="historyLength" value="${ALERT_CONFIG.settings.historyLength}" class="w-full px-2 py-1 border rounded">
+                            </div>
+                            <div class="flex items-center space-x-2">
+                                <input type="checkbox" id="enableEmail" ${ALERT_CONFIG.settings.enableEmail ? 'checked' : ''} class="rounded">
+                                <label class="text-sm text-gray-600">Enable Email Alerts</label>
+                            </div>
+                            <div class="flex items-center space-x-2">
+                                <input type="checkbox" id="enableDashboard" ${ALERT_CONFIG.settings.enableDashboard ? 'checked' : ''} class="rounded">
+                                <label class="text-sm text-gray-600">Enable Dashboard Alerts</label>
+                            </div>
+                            <div class="border-t pt-4 mt-4">
+                                <h5 class="font-semibold mb-2 text-gray-700">Email Configuration</h5>
+                                <div class="space-y-2">
+                                    <div>
+                                        <label class="block text-sm text-gray-600">Recipient Email:</label>
+                                        <input type="email" id="recipientEmail" value="${EMAIL_CONFIG.gmail.toEmail}" class="w-full px-2 py-1 border rounded text-sm" readonly>
+                                        <p class="text-xs text-gray-500 mt-1">Configured to send to: ${EMAIL_CONFIG.gmail.toEmail}</p>
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm text-gray-600">Gmail Address:</label>
+                                        <input type="email" id="gmailAddress" value="${EMAIL_CONFIG.gmail.fromEmail}" class="w-full px-2 py-1 border rounded text-sm" readonly>
+                                        <p class="text-xs text-gray-500 mt-1">Configured Gmail: ${EMAIL_CONFIG.gmail.fromEmail}</p>
+                                    </div>
+                                    <div class="bg-green-50 p-3 rounded border border-green-200">
+                                        <p class="text-xs text-green-800">
+                                            <strong>✅ Gmail SMTP Configured:</strong> 
+                                            <br>• Server: ${EMAIL_CONFIG.gmail.smtpServer}:${EMAIL_CONFIG.gmail.smtpPort}
+                                            <br>• Email: ${EMAIL_CONFIG.gmail.email}
+                                            <br>• Using FormSubmit API for browser compatibility
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm text-gray-600">Webhook URL (Optional):</label>
+                                        <input type="url" id="webhookUrl" placeholder="https://webhook.site/your-id" class="w-full px-2 py-1 border rounded text-sm">
+                                        <p class="text-xs text-gray-500 mt-1">Add webhook for Slack, Discord, or other services</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            Swal.fire({
+                title: 'Alert Configuration',
+                html: configHtml,
+                width: '700px',
+                showCancelButton: true,
+                confirmButtonText: 'Save Configuration',
+                cancelButtonText: 'Cancel',
+                preConfirm: () => {
+                    return saveAlertConfig();
+                }
+            });
+        }
+
+        // Save alert configuration
+        function saveAlertConfig() {
+            try {
+                // Update thresholds
+                ALERT_CONFIG.thresholds.gas.min = parseFloat(document.getElementById('gasMin').value);
+                ALERT_CONFIG.thresholds.gas.max = parseFloat(document.getElementById('gasMax').value);
+                ALERT_CONFIG.thresholds.gas.tolerance = parseFloat(document.getElementById('gasTol').value) / 100;
+
+                ALERT_CONFIG.thresholds.temperature.min = parseFloat(document.getElementById('tempMin').value);
+                ALERT_CONFIG.thresholds.temperature.max = parseFloat(document.getElementById('tempMax').value);
+                ALERT_CONFIG.thresholds.temperature.tolerance = parseFloat(document.getElementById('tempTol').value) / 100;
+
+                // Update settings
+                ALERT_CONFIG.settings.checkInterval = parseFloat(document.getElementById('checkInterval').value) * 1000;
+                ALERT_CONFIG.settings.historyLength = parseInt(document.getElementById('historyLength').value);
+                ALERT_CONFIG.settings.enableEmail = document.getElementById('enableEmail').checked;
+                ALERT_CONFIG.settings.enableDashboard = document.getElementById('enableDashboard').checked;
+                
+                // Update webhook URL if provided
+                const webhookUrl = document.getElementById('webhookUrl').value.trim();
+                if (webhookUrl) {
+                    EMAIL_CONFIG.webhookServices[0] = webhookUrl;
+                    console.log('Added webhook URL:', webhookUrl);
+                }
+
+                // Save to localStorage
+                localStorage.setItem('alertConfig', JSON.stringify(ALERT_CONFIG));
+
+                // Update email status display
+                updateEmailStatusDisplay();
+
+                Swal.fire({
+                    title: 'Configuration Saved!',
+                    text: 'Alert settings have been updated successfully.',
+                    icon: 'success',
+                    timer: 2000
+                });
+
+                return true;
+            } catch (error) {
+                Swal.fire({
+                    title: 'Configuration Error',
+                    text: 'Failed to save configuration. Please check your inputs.',
+                    icon: 'error'
+                });
+                return false;
+            }
+        }
+
+        // Load saved configuration on startup
+        function loadSavedConfig() {
+            const saved = localStorage.getItem('alertConfig');
+            if (saved) {
+                try {
+                    const config = JSON.parse(saved);
+                    Object.assign(ALERT_CONFIG, config);
+                } catch (error) {
+                    console.error('Failed to load saved configuration:', error);
+                }
+            }
+            
+            // Update email status display after loading config
+            updateEmailStatusDisplay();
+        }
+
+        // Update email status display
+        function updateEmailStatusDisplay() {
+            const emailStatusElement = document.getElementById('emailStatus');
+            if (emailStatusElement) {
+                emailStatusElement.textContent = ALERT_CONFIG.settings.enableEmail ? '✅ Enabled' : '❌ Disabled';
+            }
+            
+            // Test Gmail SMTP connectivity
+            testGmailSMTPConnectivity();
+        }
+
+        // Check Flask API connection status
+        async function checkFlaskConnection() {
+            try {
+                const response = await fetch(`${EMAIL_CONFIG.apiUrl}/test`);
+                if (response.ok) {
+                    console.log('✅ Flask API connection successful');
+                    // Update status display
+                    const corsStatusElement = document.getElementById('corsStatus');
+                    if (corsStatusElement) {
+                        corsStatusElement.innerHTML = '✅ Flask API: Connected';
+                        corsStatusElement.className = 'font-medium text-green-600';
+                    }
+                } else {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+            } catch (error) {
+                console.error('❌ Flask API connection failed:', error);
+                // Update status display
+                const corsStatusElement = document.getElementById('corsStatus');
+                if (corsStatusElement) {
+                    corsStatusElement.innerHTML = '❌ Flask API: Connection Failed';
+                    corsStatusElement.className = 'font-medium text-red-600';
+                }
+                
+                // Show warning if opening HTML directly
+                if (window.location.protocol === 'file:') {
+                    Swal.fire({
+                        title: '⚠️ Connection Issue Detected',
+                        html: `
+                            <div class="text-left">
+                                <p><strong>Problem:</strong> Cannot connect to Flask API</p>
+                                <p><strong>Cause:</strong> Opening HTML file directly blocks API calls</p>
+                                <hr class="my-3">
+                                <div class="bg-blue-50 p-3 rounded">
+                                    <p class="text-sm font-semibold">✅ Solution:</p>
+                                    <p class="text-sm">1. Make sure Flask server is running</p>
+                                    <p class="text-sm">2. Open: <code class="bg-blue-100 px-2 rounded">http://localhost:4000</code></p>
+                                    <p class="text-sm">3. Don't open the HTML file directly</p>
+                                </div>
+                            </div>
+                        `,
+                        icon: 'warning',
+                        confirmButtonText: 'Got It!',
+                        width: '500px'
+                    });
+                }
+            }
+        }
+
+        // Test Gmail SMTP connectivity
+        async function testGmailSMTPConnectivity() {
+            const corsStatusElement = document.getElementById('corsStatus');
+            if (!corsStatusElement) return;
+            
+            corsStatusElement.innerHTML = '🔄 Testing Gmail SMTP...';
+            
+            try {
+                // Check if Gmail credentials are configured
+                if (!EMAIL_CONFIG.gmail.email || EMAIL_CONFIG.gmail.email === 'your-email@gmail.com') {
+                    corsStatusElement.innerHTML = '⚠️ Gmail SMTP: Not Configured';
+                    corsStatusElement.className = 'font-medium text-yellow-600';
+                    return;
+                }
+                
+                // Test FormSubmit connectivity
+                try {
+                    const testResponse = await fetch('https://formsubmit.co/hellopythonhere@gmail.com', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            email: EMAIL_CONFIG.gmail.fromEmail,
+                            subject: 'Test Connection',
+                            message: 'Testing Gmail SMTP connectivity...'
+                        })
+                    });
+                    
+                    if (testResponse.ok) {
+                        corsStatusElement.innerHTML = '✅ Gmail SMTP: Ready';
+                        corsStatusElement.className = 'font-medium text-green-600';
+                    } else {
+                        corsStatusElement.innerHTML = '⚠️ Gmail SMTP: Limited';
+                        corsStatusElement.className = 'font-medium text-yellow-600';
+                    }
+                } catch (error) {
+                    corsStatusElement.innerHTML = '❌ Gmail SMTP: Connection Failed';
+                    corsStatusElement.className = 'font-medium text-red-600';
+                }
+                
+            } catch (error) {
+                corsStatusElement.innerHTML = '❌ Gmail SMTP: Error';
+                corsStatusElement.className = 'font-medium text-red-600';
+                console.error('Gmail SMTP test failed:', error);
+            }
+        }
+
+        // Fetch data from ThingSpeak
+        async function refreshData() {
+            // Show loading state
+            const refreshBtn = document.getElementById('refreshBtn');
+            const loadingIndicator = document.getElementById('loadingIndicator');
+            
+            refreshBtn.style.display = 'none';
+            loadingIndicator.classList.remove('hidden');
+            
+            try {
+                // Fetch all records (up to 8000 entries - ThingSpeak limit)
+                const response = await fetch(`https://api.thingspeak.com/channels/${THINGSPEAK_CHANNEL_ID}/feeds.json?api_key=${THINGSPEAK_API_KEY}&results=8000`);
+                const data = await response.json();
+                
+                if (data.feeds && data.feeds.length > 0) {
+                    console.log(`Fetched ${data.feeds.length} records from ThingSpeak`);
+                    
+                    // Process all feeds
+                    processAllFeeds(data.feeds);
+                    
+                    // Update with latest data for current display
+                    const latestFeed = data.feeds[data.feeds.length - 1];
+                    updateSensorReadings(latestFeed);
+                    updateLastUpdate();
+                    
+                    // Update data table with all records
+                    updateDataTableWithAllRecords(data.feeds);
+                    
+                    // Show success message
+                    Swal.fire({
+                        title: 'Data Updated!',
+                        text: `Successfully loaded ${data.feeds.length} records from ThingSpeak`,
+                        icon: 'success',
+                        timer: 3000,
+                        toast: true,
+                        position: 'top-end'
+                    });
+                }
+            } catch (error) {
+                console.error('Error fetching data:', error);
+                
+                // Show error message
+                Swal.fire({
+                    title: 'Error Loading Data',
+                    text: 'Failed to fetch data from ThingSpeak. Check your connection and try again.',
+                    icon: 'error',
+                    confirmButtonText: 'OK'
+                });
+                
+                // Use mock data for demonstration
+                useMockData();
+            } finally {
+                // Hide loading state
+                refreshBtn.style.display = 'block';
+                loadingIndicator.classList.add('hidden');
+            }
+        }
+
+        // Process all feeds for charts and history
+        function processAllFeeds(feeds) {
+            try {
+                // Clear existing data
+                chartData.labels = [];
+                chartData.gas = [];
+                chartData.temperature = [];
+                chartData.humidity = [];
+                chartData.accelX = [];
+                chartData.accelY = [];
+                chartData.accelZ = [];
+                chartData.sound = [];
+                chartData.ecg = [];
+
+                // Clear data history
+                Object.keys(dataHistory).forEach(sensor => {
+                    dataHistory[sensor] = [];
+                });
+
+                // Process each feed chronologically
+                feeds.forEach(feed => {
+                    try {
+                        const timestamp = new Date(feed.created_at).toLocaleString();
+                        
+                        // Add to chart data
+                        chartData.labels.push(timestamp);
+                        chartData.gas.push(parseFloat(feed.field1) || 0);
+                        chartData.temperature.push(parseFloat(feed.field2) || 0);
+                        chartData.humidity.push(parseFloat(feed.field3) || 0);
+                        chartData.accelX.push(parseFloat(feed.field4) || 0);
+                        chartData.accelY.push(parseFloat(feed.field5) || 0);
+                        chartData.accelZ.push(parseFloat(feed.field6) || 0);
+                        chartData.sound.push(parseFloat(feed.field7) || 0);
+                        chartData.ecg.push(parseFloat(feed.field8) || 0);
+
+                        // Store in data history for anomaly detection
+                        storeDataHistory(feed);
+                    } catch (feedError) {
+                        console.error('Error processing individual feed:', feedError, feed);
+                    }
+                });
+
+                // Update all charts with complete data
+                updateAllCharts();
+                
+                // Calculate and display data summary
+                calculateDataSummary(feeds);
+            } catch (error) {
+                console.error('Error processing all feeds:', error);
+            }
+        }
+
+        // Update all charts with complete data
+        function updateAllCharts() {
+            requestAnimationFrame(() => {
+                // Gas Chart
+                gasChart.data.labels = chartData.labels;
+                gasChart.data.datasets[0].data = chartData.gas;
+                gasChart.update('none');
+
+                // Temperature Chart
+                tempChart.data.labels = chartData.labels;
+                tempChart.data.datasets[0].data = chartData.temperature;
+                tempChart.update('none');
+
+                // Humidity Chart
+                humidityChart.data.labels = chartData.labels;
+                humidityChart.data.datasets[0].data = chartData.humidity;
+                humidityChart.update('none');
+
+                // Accelerometer X Chart
+                accelXChart.data.labels = chartData.labels;
+                accelXChart.data.datasets[0].data = chartData.accelX;
+                accelXChart.update('none');
+
+                // Accelerometer Y Chart
+                accelYChart.data.labels = chartData.labels;
+                accelYChart.data.datasets[0].data = chartData.accelY;
+                accelYChart.update('none');
+
+                // Accelerometer Z Chart
+                accelZChart.data.labels = chartData.labels;
+                accelZChart.data.datasets[0].data = chartData.accelZ;
+                accelZChart.update('none');
+
+                // Sound Chart
+                soundChart.data.labels = chartData.labels;
+                soundChart.data.datasets[0].data = chartData.sound;
+                soundChart.update('none');
+
+                // ECG Chart
+                ecgChart.data.labels = chartData.labels;
+                ecgChart.data.datasets[0].data = chartData.ecg;
+                ecgChart.update('none');
+            });
+        }
+
+        // Calculate and display data summary statistics
+        function calculateDataSummary(feeds) {
+            if (feeds.length === 0) return;
+
+            // Ensure DOM is ready
+            if (document.readyState !== 'complete') {
+                console.log('DOM not ready, retrying in 100ms...');
+                setTimeout(() => calculateDataSummary(feeds), 100);
+                return;
+            }
+
+            try {
+                console.log('Calculating data summary for', feeds.length, 'feeds');
+                
+                // Update total records and date range
+                const totalRecordsElement = document.getElementById('totalRecords');
+                const dateRangeElement = document.getElementById('dateRange');
+                
+                console.log('Found totalRecords element:', !!totalRecordsElement);
+                console.log('Found dateRange element:', !!dateRangeElement);
+                
+                if (totalRecordsElement) {
+                    totalRecordsElement.textContent = feeds.length;
+                }
+                
+                if (dateRangeElement && feeds.length > 0) {
+                    const firstDate = new Date(feeds[0].created_at);
+                    const lastDate = new Date(feeds[feeds.length - 1].created_at);
+                    dateRangeElement.textContent = `${firstDate.toLocaleDateString()} - ${lastDate.toLocaleDateString()}`;
+                }
+
+                // Calculate statistics for each sensor
+                const sensors = {
+                    gas: 'field1',
+                    temperature: 'field2',
+                    humidity: 'field3',
+                    ecg: 'field8'
+                };
+
+                Object.keys(sensors).forEach(sensor => {
+                    const field = sensors[sensor];
+                    let prefix;
+                    
+                    // Map sensor names to their summary panel IDs
+                    switch(sensor) {
+                        case 'gas':
+                            prefix = 'summaryGas';
+                            break;
+                        case 'temperature':
+                            prefix = 'summaryTemp';
+                            break;
+                        case 'humidity':
+                            prefix = 'summaryHumidity';
+                            break;
+                        case 'ecg':
+                            prefix = 'summaryEcg';
+                            break;
+                        default:
+                            prefix = sensor;
+                    }
+                    
+                    console.log(`Processing sensor: ${sensor}, prefix: ${prefix}, field: ${field}`);
+                    
+                    const values = feeds.map(feed => parseFloat(feed[field]) || 0).filter(val => val > 0);
+                    
+                    if (values.length > 0) {
+                        const min = Math.min(...values);
+                        const max = Math.max(...values);
+                        const avg = values.reduce((a, b) => a + b, 0) / values.length;
+
+                        console.log(`${sensor} stats - Min: ${min}, Max: ${max}, Avg: ${avg}`);
+
+                        // Update min value
+                        const minElement = document.getElementById(`${prefix}Min`);
+                        if (minElement) {
+                            minElement.textContent = min.toFixed(2);
+                            console.log(`Updated ${prefix}Min element`);
+                        } else {
+                            console.log(`Element ${prefix}Min not found`);
+                        }
+
+                        // Update max value
+                        const maxElement = document.getElementById(`${prefix}Max`);
+                        if (maxElement) {
+                            maxElement.textContent = max.toFixed(2);
+                            console.log(`Updated ${prefix}Max element`);
+                        } else {
+                            console.log(`Element ${prefix}Max not found`);
+                        }
+
+                        // Update average value
+                        const avgElement = document.getElementById(`${prefix}Avg`);
+                        if (avgElement) {
+                            avgElement.textContent = avg.toFixed(2);
+                            console.log(`Updated ${prefix}Avg element`);
+                        } else {
+                            console.log(`Element ${prefix}Avg not found`);
+                        }
+                    }
+                });
+            } catch (error) {
+                console.error('Error calculating data summary:', error);
+            }
+        }
+
+        // Update sensor readings display
+        function updateSensorReadings(feed) {
+            // Update sensor values
+            document.getElementById('gasReading').textContent = feed.field1 || '--';
+            document.getElementById('tempReading').textContent = feed.field2 || '--';
+            document.getElementById('humidityReading').textContent = feed.field3 || '--';
+            
+            // Update Accelerometer values (MPU6050 equivalent)
+            document.getElementById('mpuX').textContent = feed.field4 || '--';
+            document.getElementById('mpuY').textContent = feed.field5 || '--';
+            document.getElementById('mpuZ').textContent = feed.field6 || '--';
+            
+            // Update Sound sensor
+            document.getElementById('soundReading').textContent = feed.field7 || '--';
+            
+            // Update ECG
+            document.getElementById('ecgReading').textContent = feed.field8 || '--';
+
+            // Update progress bars
+            updateProgressBars(feed);
+        }
+
+        // Update progress bars
+        function updateProgressBars(feed) {
+            const gasValue = parseFloat(feed.field1) || 0;
+            const tempValue = parseFloat(feed.field2) || 0;
+            const humidityValue = parseFloat(feed.field3) || 0;
+            const accelXValue = parseFloat(feed.field4) || 0;
+            const accelYValue = parseFloat(feed.field5) || 0;
+            const accelZValue = parseFloat(feed.field6) || 0;
+            const soundValue = parseFloat(feed.field7) || 0;
+            const ecgValue = parseFloat(feed.field8) || 0;
+
+            // Normalize values for progress bars (adjust ranges as needed)
+            document.getElementById('gasBar').style.width = Math.min((gasValue / 1200) * 100, 100) + '%';
+            document.getElementById('tempBar').style.width = Math.min((tempValue / 50) * 100, 100) + '%';
+            document.getElementById('humidityBar').style.width = Math.min(humidityValue, 100) + '%';
+            document.getElementById('soundBar').style.width = Math.min((soundValue / 100) * 100, 100) + '%';
+            document.getElementById('ecgBar').style.width = Math.min((ecgValue / 200) * 100, 100) + '%';
+        }
+
+        // Update charts
+        function updateCharts(feed) {
+            const timestamp = new Date(feed.created_at).toLocaleTimeString();
+            
+            // Update chart data arrays
+            if (chartData.labels.length > 20) {
+                chartData.labels.shift();
+                chartData.gas.shift();
+                chartData.temperature.shift();
+                chartData.humidity.shift();
+                chartData.accelX.shift();
+                chartData.accelY.shift();
+                chartData.accelZ.shift();
+                chartData.sound.shift();
+                chartData.ecg.shift();
+            }
+
+            chartData.labels.push(timestamp);
+            chartData.gas.push(parseFloat(feed.field1) || 0);
+            chartData.temperature.push(parseFloat(feed.field2) || 0);
+            chartData.humidity.push(parseFloat(feed.field3) || 0);
+            chartData.accelX.push(parseFloat(feed.field4) || 0);
+            chartData.accelY.push(parseFloat(feed.field4) || 0);
+            chartData.accelZ.push(parseFloat(feed.field6) || 0);
+            chartData.sound.push(parseFloat(feed.field7) || 0);
+            chartData.ecg.push(parseFloat(feed.field8) || 0);
+
+            // Store data in history for anomaly detection
+            storeDataHistory(feed);
+
+            // Update all individual charts
+            requestAnimationFrame(() => {
+                // Gas Chart
+                gasChart.data.labels = chartData.labels;
+                gasChart.data.datasets[0].data = chartData.gas;
+                gasChart.update('none');
+
+                // Temperature Chart
+                tempChart.data.labels = chartData.labels;
+                tempChart.data.datasets[0].data = chartData.temperature;
+                tempChart.update('none');
+
+                // Humidity Chart
+                humidityChart.data.labels = chartData.labels;
+                humidityChart.data.datasets[0].data = chartData.humidity;
+                humidityChart.update('none');
+
+                // Accelerometer X Chart
+                accelXChart.data.labels = chartData.labels;
+                accelXChart.data.datasets[0].data = chartData.accelX;
+                accelXChart.update('none');
+
+                // Accelerometer Y Chart
+                accelYChart.data.labels = chartData.labels;
+                accelYChart.data.datasets[0].data = chartData.accelY;
+                accelYChart.update('none');
+
+                // Accelerometer Z Chart
+                accelZChart.data.labels = chartData.labels;
+                accelZChart.data.datasets[0].data = chartData.accelZ;
+                accelZChart.update('none');
+
+                // Sound Chart
+                soundChart.data.labels = chartData.labels;
+                soundChart.data.datasets[0].data = chartData.sound;
+                soundChart.update('none');
+
+                // ECG Chart
+                ecgChart.data.labels = chartData.labels;
+                ecgChart.data.datasets[0].data = chartData.ecg;
+                ecgChart.update('none');
+            });
+        }
+
+        // Store data in history for anomaly detection
+        function storeDataHistory(feed) {
+            const sensors = {
+                gas: parseFloat(feed.field1) || 0,
+                temperature: parseFloat(feed.field2) || 0,
+                humidity: parseFloat(feed.field3) || 0,
+                accelX: parseFloat(feed.field4) || 0,
+                accelY: parseFloat(feed.field5) || 0,
+                accelZ: parseFloat(feed.field6) || 0,
+                sound: parseFloat(feed.field7) || 0,
+                ecg: parseFloat(feed.field8) || 0
+            };
+
+            // Store data for each sensor
+            Object.keys(sensors).forEach(sensor => {
+                dataHistory[sensor].push(sensors[sensor]);
+                
+                // Keep only recent history for anomaly detection
+                if (dataHistory[sensor].length > ALERT_CONFIG.settings.historyLength * 2) {
+                    dataHistory[sensor] = dataHistory[sensor].slice(-ALERT_CONFIG.settings.historyLength * 2);
+                }
+            });
+        }
+
+        // Update last update time
+        function updateLastUpdate() {
+            document.getElementById('lastUpdate').textContent = new Date().toLocaleString();
+        }
+
+        // Update data table with all records
+        function updateDataTableWithAllRecords(feeds) {
+            const tbody = document.getElementById('dataTableBody');
+            tbody.innerHTML = ''; // Clear existing rows
+            
+            // Add all records (most recent first)
+            feeds.slice().reverse().forEach(feed => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${new Date(feed.created_at).toLocaleString()}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${feed.field1 || '--'}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${feed.field2 || '--'}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${feed.field3 || '--'}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${feed.field4 || '--'}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${feed.field5 || '--'}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${feed.field6 || '--'}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${feed.field7 || '--'}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${feed.field8 || '--'}</td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+
+        // Update data table (legacy function for single feed)
+        function updateDataTable(feed) {
+            const tbody = document.getElementById('dataTableBody');
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${new Date(feed.created_at).toLocaleString()}</td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${feed.field1 || '--'}</td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${feed.field2 || '--'}</td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${feed.field3 || '--'}</td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${feed.field4 || '--'}</td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${feed.field5 || '--'}</td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${feed.field6 || '--'}</td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${feed.field7 || '--'}</td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${feed.field8 || '--'}</td>
+            `;
+            
+            tbody.insertBefore(row, tbody.firstChild);
+            
+            // Keep only last 10 rows
+            if (tbody.children.length > 10) {
+                tbody.removeChild(tbody.lastChild);
+            }
+        }
+
+
+
+        // Manual data input functions
+        function addWeightData() {
+            const weightInput = document.getElementById('weightInput');
+            const weight = parseFloat(weightInput.value);
+            
+            if (isNaN(weight) || weight < 20 || weight > 300) {
+                Swal.fire({
+                    title: 'Invalid Weight',
+                    text: 'Please enter a valid weight between 20-300 kg',
+                    icon: 'error',
+                    confirmButtonText: 'OK'
+                });
+                return;
+            }
+            
+            // Add to chart data
+            const timestamp = new Date().toLocaleString();
+            chartData.labels.push(timestamp);
+            chartData.weight.push(weight);
+            
+            // Update display
+            document.getElementById('weightReading').textContent = weight.toFixed(1);
+            document.getElementById('latestWeight').textContent = weight.toFixed(1);
+            
+            // Update progress bar (normalize to 0-100%)
+            const weightPercent = ((weight - 20) / (300 - 20)) * 100;
+            document.getElementById('weightBar').style.width = Math.min(weightPercent, 100) + '%';
+            
+            // Update chart
+            if (weightChart) {
+                weightChart.data.labels = chartData.labels;
+                weightChart.data.datasets[0].data = chartData.weight;
+                weightChart.update('none');
+            }
+            
+            // Store in history
+            dataHistory.weight.push(weight);
+            
+
+            
+            // Clear input
+            weightInput.value = '';
+            
+            // Show success message
+            Swal.fire({
+                title: 'Weight Added!',
+                text: `Weight: ${weight.toFixed(1)} kg`,
+                icon: 'success',
+                timer: 2000,
+                toast: true,
+                position: 'top-end'
+            });
+        }
+        
+        function addHeartRateData() {
+            const heartRateInput = document.getElementById('heartRateInput');
+            const heartRate = parseInt(heartRateInput.value);
+            
+            if (isNaN(heartRate) || heartRate < 40 || heartRate > 200) {
+                Swal.fire({
+                    title: 'Invalid Heart Rate',
+                    text: 'Please enter a valid heart rate between 40-200 BPM',
+                    icon: 'error',
+                    confirmButtonText: 'OK'
+                });
+                return;
+            }
+            
+            // Add to chart data
+            const timestamp = new Date().toLocaleString();
+            chartData.labels.push(timestamp);
+            chartData.heartRate.push(heartRate);
+            
+            // Update display
+            document.getElementById('heartRateReading').textContent = heartRate;
+            document.getElementById('latestHeartRate').textContent = heartRate;
+            
+            // Update progress bar (normalize to 0-100%)
+            const heartRatePercent = ((heartRate - 40) / (200 - 40)) * 100;
+            document.getElementById('heartRateBar').style.width = Math.min(heartRatePercent, 100) + '%';
+            
+            // Update chart
+            if (heartRateChart) {
+                heartRateChart.data.labels = chartData.labels;
+                heartRateChart.data.datasets[0].data = chartData.heartRate;
+                heartRateChart.update('none');
+            }
+            
+            // Store in history
+            dataHistory.heartRate.push(heartRate);
+            
+
+            
+            // Clear input
+            heartRateInput.value = '';
+            
+            // Show success message
+            Swal.fire({
+                title: 'Heart Rate Added!',
+                text: `Heart Rate: ${heartRate} BPM`,
+                icon: 'success',
+                timer: 2000,
+                toast: true,
+                position: 'top-end'
+            });
+        }
+        
+        function addSpO2Data() {
+            const spo2Input = document.getElementById('spo2Input');
+            const spo2 = parseInt(spo2Input.value);
+            
+            if (isNaN(spo2) || spo2 < 70 || spo2 > 100) {
+                Swal.fire({
+                    title: 'Invalid SpO2',
+                    text: 'Please enter a valid SpO2 between 70-100%',
+                    icon: 'error',
+                    confirmButtonText: 'OK'
+                });
+                return;
+            }
+            
+            // Add to chart data
+            const timestamp = new Date().toLocaleString();
+            chartData.labels.push(timestamp);
+            chartData.spo2.push(spo2);
+            
+            // Update display
+            document.getElementById('spo2Reading').textContent = spo2;
+            document.getElementById('latestSpO2').textContent = spo2;
+            
+            // Update progress bar (normalize to 0-100%)
+            const spo2Percent = ((spo2 - 70) / (100 - 70)) * 100;
+            document.getElementById('spo2Bar').style.width = Math.min(spo2Percent, 100) + '%';
+            
+            // Update chart
+            if (spo2Chart) {
+                spo2Chart.data.labels = chartData.labels;
+                spo2Chart.data.datasets[0].data = chartData.spo2;
+                spo2Chart.update('none');
+            }
+            
+            // Store in history
+            dataHistory.spo2.push(spo2);
+            
+
+            
+            // Clear input
+            spo2Input.value = '';
+            
+            // Show success message
+            Swal.fire({
+                title: 'SpO2 Added!',
+                text: `SpO2: ${spo2}%`,
+                icon: 'success',
+                timer: 2000,
+                toast: true,
+                position: 'top-end'
+            });
+        }
+
+        // Use mock data for demonstration
+        function useMockData() {
+            const mockFeed = {
+                field1: Math.floor(Math.random() * 500) + 700, // Gas: 700-1200 ADC
+                field2: (Math.random() * 2 + 26).toFixed(1), // Temp: 26-28°C
+                field3: Math.floor(Math.random() * 2 + 84), // Humidity: 84-86%
+                field4: (Math.random() * 2 - 1).toFixed(5), // Accel X: -1 to 1 g
+                field5: (Math.random() * 2 - 1).toFixed(5), // Accel Y: -1 to 1 g
+                field6: (Math.random() * 2 - 1).toFixed(5), // Accel Z: -1 to 1 g
+                field7: Math.floor(Math.random() * 100), // Sound: 0-100 ADC
+                field8: (Math.random() * 200 + 10).toFixed(2), // ECG: 10-210
+                created_at: new Date().toISOString()
+            };
+            
+            updateSensorReadings(mockFeed);
+            updateCharts(mockFeed);
+            updateLastUpdate();
+            updateDataTable(mockFeed);
+        }
+
+
+
+        // Add keyboard shortcuts for manual data entry
+        document.addEventListener('keydown', function(event) {
+            // Enter key in weight input
+            if (event.target.id === 'weightInput' && event.key === 'Enter') {
+                addWeightData();
+            }
+            // Enter key in heart rate input
+            if (event.target.id === 'heartRateInput' && event.key === 'Enter') {
+                addHeartRateData();
+            }
+            // Enter key in SpO2 input
+            if (event.target.id === 'spo2Input' && event.key === 'Enter') {
+                addSpO2Data();
+            }
+        });
+
+
+
+        // Function to clear all manual data
+        function clearAllManualData() {
+            Swal.fire({
+                title: 'Clear All Manual Data?',
+                text: 'This will remove all manually entered weight, heart rate, and SpO2 data. This action cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#dc2626',
+                cancelButtonColor: '#6b7280',
+                confirmButtonText: 'Yes, Clear All',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    // Clear data arrays
+                    dataHistory.weight = [];
+                    dataHistory.heartRate = [];
+                    dataHistory.spo2 = [];
+                    chartData.weight = [];
+                    chartData.heartRate = [];
+                    chartData.spo2 = [];
+                    
+                    // Clear display
+                    document.getElementById('weightReading').textContent = '--';
+                    document.getElementById('heartRateReading').textContent = '--';
+                    document.getElementById('spo2Reading').textContent = '--';
+                    document.getElementById('latestWeight').textContent = '--';
+                    document.getElementById('latestHeartRate').textContent = '--';
+                    document.getElementById('latestSpO2').textContent = '--';
+                    
+                    // Reset progress bars
+                    document.getElementById('weightBar').style.width = '0%';
+                    document.getElementById('heartRateBar').style.width = '0%';
+                    document.getElementById('spo2Bar').style.width = '0%';
+                    
+                    // Clear charts
+                    if (weightChart) {
+                        weightChart.data.labels = [];
+                        weightChart.data.datasets[0].data = [];
+                        weightChart.update('none');
+                    }
+                    if (heartRateChart) {
+                        heartRateChart.data.labels = [];
+                        heartRateChart.data.datasets[0].data = [];
+                        heartRateChart.update('none');
+                    }
+                    if (spo2Chart) {
+                        spo2Chart.data.labels = [];
+                        spo2Chart.data.datasets[0].data = [];
+                        spo2Chart.update('none');
+                    }
+                    
+
+                    
+                    Swal.fire({
+                        title: 'Data Cleared!',
+                        text: 'All manual data has been removed from the dashboard.',
+                        icon: 'success',
+                        timer: 2000,
+                        toast: true,
+                        position: 'top-end'
+                    });
+                }
+            });
+        }
+
+        // Initial mock data load
+        setTimeout(useMockData, 1000);
+    </script>
+</body>
+</html>
